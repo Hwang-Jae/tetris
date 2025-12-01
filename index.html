@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>네온 테트리스 (Rank)</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+
+        * { box-sizing: border-box; touch-action: none; }
+        body {
+            background: #111; color: #fff; font-family: 'Orbitron', sans-serif;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            height: 100vh; margin: 0; overflow: hidden;
+        }
+        .game-wrapper {
+            transform: scale(1.1); transform-origin: center center;
+            display: flex; flex-direction: column; align-items: center;
+        }
+        .game-container {
+            display: flex; gap: 20px; padding: 20px;
+            border: 3px solid #fff; border-radius: 15px;
+            box-shadow: 0 0 30px rgba(64, 196, 255, 0.5), inset 0 0 30px rgba(64, 196, 255, 0.2);
+            background: rgba(0, 0, 0, 0.8);
+        }
+        canvas { border: 2px solid rgba(255, 255, 255, 0.3); background-color: #000; }
+        .sidebar { display: flex; flex-direction: column; gap: 20px; min-width: 140px; }
+        .panel {
+            text-align: center; background: rgba(255, 255, 255, 0.05);
+            padding: 15px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .panel h2 { margin: 0 0 10px 0; font-size: 1.1em; color: #40c4ff; }
+        #score { font-size: 1.5em; font-weight: bold; color: #ffeb3b; }
+        
+        /* 닉네임 입력 스타일 */
+        #player-id {
+            width: 100%; padding: 8px; background: #222; border: 1px solid #40c4ff;
+            color: #fff; text-align: center; font-family: 'Orbitron'; margin-bottom: 5px;
+        }
+        .rank-link {
+            display: block; margin-top: 10px; color: #0f0; text-decoration: none; font-size: 0.8em;
+            border: 1px solid #0f0; padding: 5px; border-radius: 5px; transition: 0.3s;
+        }
+        .rank-link:hover { background: rgba(0, 255, 0, 0.2); }
+
+        .controls-info { font-size: 0.7em; color: #aaa; text-align: left; line-height: 1.4; }
+        .controls-info span { color: #fff; font-weight: bold; }
+        
+        /* 모바일 컨트롤러 */
+        .mobile-controls { display: none; margin-top: 20px; gap: 15px; width: 100%; max-width: 400px; }
+        .control-group { display: grid; gap: 10px; }
+        .d-pad { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(2, 1fr); }
+        .action-pad { display: flex; justify-content: space-between; gap: 10px; }
+        .btn {
+            background: rgba(255, 255, 255, 0.1); border: 2px solid rgba(64, 196, 255, 0.5);
+            color: #40c4ff; border-radius: 10px; padding: 15px 0; font-size: 1.2em; font-weight: bold;
+            cursor: pointer; text-align: center; user-select: none;
+        }
+        .btn:active { background: rgba(64, 196, 255, 0.3); transform: scale(0.95); }
+        .btn-large { padding: 20px 0; background: rgba(255, 235, 59, 0.1); border-color: rgba(255, 235, 59, 0.5); color: #ffeb3b; }
+
+        @media (max-width: 800px) {
+            .game-wrapper { transform: none; width: 100%; height: 100%; justify-content: flex-start; padding-top: 20px; }
+            .game-container { flex-direction: column; align-items: center; gap: 10px; padding: 10px; border: none; background: transparent; box-shadow: none; }
+            .sidebar { flex-direction: row; min-width: auto; width: 100%; justify-content: center; flex-wrap: wrap;}
+            .panel { padding: 5px 15px; min-width: 80px; }
+            .controls-info { display: none; }
+            #tetris { width: 200px; height: 333px; }
+            .mobile-controls { display: flex; flex-direction: column; padding: 0 20px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-wrapper">
+        <div class="game-container">
+            <canvas id="tetris" width="240" height="400"></canvas>
+            
+            <div class="sidebar">
+                <div class="panel">
+                    <h2>PLAYER</h2>
+                    <input type="text" id="player-id" placeholder="ID 입력" maxlength="8">
+                    <a href="ranking.html" target="_blank" class="rank-link">🏆 랭킹 보기</a>
+                </div>
+                <div class="panel">
+                    <h2>SCORE</h2>
+                    <div id="score">0</div>
+                </div>
+                <div class="panel">
+                    <h2>NEXT</h2>
+                    <canvas id="next-piece" width="80" height="80"></canvas>
+                </div>
+                <div class="panel controls-info">
+                    <h2>KEYS</h2>
+                    <div><span>← →</span> 이동</div>
+                    <div><span>↓</span> 다운</div>
+                    <div><span>↑</span> 회전</div>
+                    <div><span>Space</span> 바닥</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mobile-controls">
+            <div class="action-pad">
+                <div class="btn btn-large" style="flex:1" id="btn-rotate">↻ 회전</div>
+                <div class="btn btn-large" style="flex:1" id="btn-hard">⚡ 바닥</div>
+            </div>
+            <div class="control-group d-pad">
+                <div></div> <div class="btn" id="btn-up">↑</div> <div></div>
+                <div class="btn" id="btn-left">←</div> <div class="btn" id="btn-down">↓</div> <div class="btn" id="btn-right">→</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Supabase 설정 ---
+        const SUPABASE_URL = 'https://xtcoovvghttnwxwdttqa.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh0Y29vdnZnaHR0bnd4d2R0dHFhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEzMDE3NzYsImV4cCI6MjA3Njg3Nzc3Nn0.Fmn9b1FoyklF5jw0oiLKp4JT1zRTY9iq9hiCog6HHpE';
+        const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        async function saveScoreToSupabase(score) {
+            const playerId = document.getElementById('player-id').value.trim() || '익명';
+            if (score === 0) return; // 0점은 저장 안 함
+
+            try {
+                const { data, error } = await _supabase
+                    .from('scores')
+                    .insert([{ player_id: playerId, score: score }]);
+
+                if (error) throw error;
+                console.log('점수 저장 성공:', score);
+                alert(`게임 오버! \n${playerId}님의 점수 ${score}점이 랭킹에 등록되었습니다.`);
+            } catch (err) {
+                console.error('점수 저장 실패:', err);
+                alert('점수 저장에 실패했습니다. 네트워크를 확인해주세요.');
+            }
+        }
+
+        // --- 기존 게임 로직 ---
+        const canvas = document.getElementById('tetris');
+        const context = canvas.getContext('2d');
+        context.scale(20, 20);
+
+        const nextCanvas = document.getElementById('next-piece');
+        const nextContext = nextCanvas.getContext('2d');
+        nextContext.scale(20, 20);
+
+        const piecesStr = 'ILJOTSZ';
+        function createPiece(type) {
+            if (type === 'I') return [[0, 1, 0, 0],[0, 1, 0, 0],[0, 1, 0, 0],[0, 1, 0, 0]];
+            if (type === 'L') return [[0, 2, 0],[0, 2, 0],[0, 2, 2]];
+            if (type === 'J') return [[0, 3, 0],[0, 3, 0],[3, 3, 0]];
+            if (type === 'O') return [[4, 4],[4, 4]];
+            if (type === 'Z') return [[5, 5, 0],[0, 5, 5],[0, 0, 0]];
+            if (type === 'S') return [[0, 6, 6],[6, 6, 0],[0, 0, 0]];
+            if (type === 'T') return [[0, 7, 0],[7, 7, 7],[0, 0, 0]];
+        }
+        function getRandomPiece() { return createPiece(piecesStr[piecesStr.length * Math.random() | 0]); }
+        function createMatrix(w, h) {
+            const matrix = []; while (h--) matrix.push(new Array(w).fill(0)); return matrix;
+        }
+        function collide(arena, player) {
+            const m = player.matrix; const o = player.pos;
+            for (let y = 0; y < m.length; ++y) {
+                for (let x = 0; x < m[y].length; ++x) {
+                    if (m[y][x] !== 0 && (arena[y + o.y] && arena[y + o.y][x + o.x]) !== 0) return true;
+                }
+            }
+            return false;
+        }
+        function draw() {
+            context.fillStyle = '#000'; context.fillRect(0, 0, canvas.width, canvas.height);
+            drawMatrix(context, arena, {x: 0, y: 0}); drawMatrix(context, player.matrix, player.pos);
+            nextContext.fillStyle = '#000'; nextContext.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+            if (nextPiece) {
+                const offsetX = (4 - nextPiece[0].length) / 2; const offsetY = (4 - nextPiece.length) / 2;
+                drawMatrix(nextContext, nextPiece, {x: offsetX, y: offsetY});
+            }
+        }
+        function drawMatrix(ctx, matrix, offset) {
+            matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) {
+                        ctx.fillStyle = colors[value]; ctx.fillRect(x + offset.x, y + offset.y, 1, 1);
+                        ctx.lineWidth = 0.05; ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)'; ctx.strokeRect(x + offset.x, y + offset.y, 1, 1);
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.2)'; ctx.fillRect(x + offset.x + 0.1, y + offset.y + 0.1, 0.8, 0.8);
+                    }
+                });
+            });
+        }
+        function merge(arena, player) {
+            player.matrix.forEach((row, y) => {
+                row.forEach((value, x) => {
+                    if (value !== 0) arena[y + player.pos.y][x + player.pos.x] = value;
+                });
+            });
+        }
+        function rotate(matrix, dir) {
+            for (let y = 0; y < matrix.length; ++y) {
+                for (let x = 0; x < y; ++x) [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
+            }
+            if (dir > 0) matrix.forEach(row => row.reverse()); else matrix.reverse();
+        }
+        function playerDrop() {
+            player.pos.y++;
+            if (collide(arena, player)) {
+                player.pos.y--; merge(arena, player); playerReset(); arenaSweep(); updateScore();
+            }
+            dropCounter = 0;
+        }
+        function playerHardDrop() {
+            while (!collide(arena, player)) player.pos.y++;
+            player.pos.y--; merge(arena, player); playerReset(); arenaSweep(); updateScore(); dropCounter = 0;
+        }
+        function playerMove(offset) {
+            player.pos.x += offset; if (collide(arena, player)) player.pos.x -= offset;
+        }
+        
+        // --- 게임 오버 및 리셋 수정 ---
+        let nextPiece = null;
+        function playerReset() {
+            if (nextPiece === null) { player.matrix = getRandomPiece(); nextPiece = getRandomPiece(); }
+            else { player.matrix = nextPiece; nextPiece = getRandomPiece(); }
+            player.pos.y = 0; player.pos.x = (arena[0].length / 2 | 0) - (player.matrix[0].length / 2 | 0);
+            
+            if (collide(arena, player)) {
+                // 게임 오버 시 로직
+                saveScoreToSupabase(player.score); // Supabase에 점수 저장
+                
+                arena.forEach(row => row.fill(0));
+                player.score = 0;
+                updateScore();
+                nextPiece = null;
+                playerReset();
+            }
+        }
+
+        function playerRotate(dir) {
+            const pos = player.pos.x; let offset = 1; rotate(player.matrix, dir);
+            while (collide(arena, player)) {
+                player.pos.x += offset; offset = -(offset + (offset > 0 ? 1 : -1));
+                if (offset > player.matrix[0].length) { rotate(player.matrix, -dir); player.pos.x = pos; return; }
+            }
+        }
+        function arenaSweep() {
+            let rowCount = 1;
+            outer: for (let y = arena.length - 1; y > 0; --y) {
+                for (let x = 0; x < arena[y].length; ++x) if (arena[y][x] === 0) continue outer;
+                const row = arena.splice(y, 1)[0].fill(0); arena.unshift(row); ++y;
+                player.score += rowCount * 10; rowCount *= 2;
+            }
+        }
+        function updateScore() { document.getElementById('score').innerText = player.score; }
+
+        let dropCounter = 0; let dropInterval = 1000; let lastTime = 0;
+        function update(time = 0) {
+            const deltaTime = time - lastTime; lastTime = time;
+            dropCounter += deltaTime;
+            if (dropCounter > dropInterval) playerDrop();
+            draw(); requestAnimationFrame(update);
+        }
+        const colors = [null, '#FF0D72', '#0DC2FF', '#0DFF72', '#F538FF', '#FF8E0D', '#FFE138', '#3877FF'];
+        const arena = createMatrix(12, 20);
+        const player = { pos: {x: 0, y: 0}, matrix: null, score: 0 };
+
+        document.addEventListener('keydown', event => {
+            if([32, 37, 38, 39, 40].indexOf(event.keyCode) > -1) event.preventDefault();
+            if (event.keyCode === 37) playerMove(-1);
+            else if (event.keyCode === 39) playerMove(1);
+            else if (event.keyCode === 40) playerDrop();
+            else if (event.keyCode === 38) playerRotate(1);
+            else if (event.keyCode === 32) playerHardDrop();
+        });
+        const addTouch = (id, action) => {
+            const el = document.getElementById(id);
+            el.addEventListener('touchstart', (e) => { e.preventDefault(); action(); }, {passive: false});
+            el.addEventListener('mousedown', (e) => { e.preventDefault(); action(); });
+        };
+        addTouch('btn-left', () => playerMove(-1)); addTouch('btn-right', () => playerMove(1));
+        addTouch('btn-down', () => playerDrop()); addTouch('btn-up', () => playerRotate(1));
+        addTouch('btn-rotate', () => playerRotate(1)); addTouch('btn-hard', () => playerHardDrop());
+
+        playerReset(); updateScore(); update();
+    </script>
+</body>
+</html>

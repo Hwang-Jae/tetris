@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>테트리스 명예의 전당</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap');
+        
+        body {
+            background: #111;
+            color: #fff;
+            font-family: 'Orbitron', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+
+        h1 {
+            color: #ffeb3b;
+            text-shadow: 0 0 10px rgba(255, 235, 59, 0.5);
+            margin-bottom: 30px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 600px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 0 20px rgba(64, 196, 255, 0.2);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 15px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        th {
+            color: #40c4ff;
+            font-size: 1.1em;
+        }
+
+        tr:nth-child(even) {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .rank { color: #aaa; width: 50px; }
+        .score { color: #ffeb3b; font-weight: bold; text-align: right; }
+        .player { color: #fff; }
+
+        .back-btn {
+            margin-top: 20px;
+            padding: 10px 20px;
+            background: #40c4ff;
+            color: #000;
+            text-decoration: none;
+            font-weight: bold;
+            border-radius: 5px;
+            transition: 0.3s;
+        }
+        .back-btn:hover {
+            background: #fff;
+            box-shadow: 0 0 15px #40c4ff;
+        }
+
+        /* 1, 2, 3등 강조 */
+        tr:nth-child(1) .rank { color: gold; font-size: 1.5em; text-shadow: 0 0 5px gold; }
+        tr:nth-child(2) .rank { color: silver; font-size: 1.3em; text-shadow: 0 0 5px silver; }
+        tr:nth-child(3) .rank { color: #cd7f32; font-size: 1.2em; text-shadow: 0 0 5px #cd7f32; }
+    </style>
+</head>
+<body>
+    <h1>TETRIS HALL OF FAME</h1>
+    
+    <div class="container">
+        <table id="score-table">
+            <thead>
+                <tr>
+                    <th class="rank">#</th>
+                    <th class="player">PLAYER</th>
+                    <th class="score">SCORE</th>
+                    <th style="font-size:0.8em; color:#aaa; text-align:right;">DATE</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td colspan="4" style="text-align:center; color:#aaa;">데이터를 불러오는 중...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <a href="tetris_rank.html" class="back-btn">게임 하러 가기</a>
+
+    <script>
+        // Supabase 설정 (게임 파일과 동일)
+        const SUPABASE_URL = 'https://xtcoovvghttnwxwdttqa.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh0Y29vdnZnaHR0bnd4d2R0dHFhIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjEzMDE3NzYsImV4cCI6MjA3Njg3Nzc3Nn0.Fmn9b1FoyklF5jw0oiLKp4JT1zRTY9iq9hiCog6HHpE';
+        const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        async function loadScores() {
+            try {
+                // scores 테이블에서 score 기준 내림차순(높은 점수 먼저)으로 50개 가져오기
+                const { data, error } = await _supabase
+                    .from('scores')
+                    .select('*')
+                    .order('score', { ascending: false })
+                    .limit(50);
+
+                if (error) throw error;
+
+                const tbody = document.querySelector('#score-table tbody');
+                tbody.innerHTML = ''; // 로딩 메시지 삭제
+
+                if (data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;">아직 등록된 랭킹이 없습니다.</td></tr>';
+                    return;
+                }
+
+                data.forEach((row, index) => {
+                    const date = new Date(row.created_at).toLocaleDateString();
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td class="rank">${index + 1}</td>
+                        <td class="player">${escapeHtml(row.player_id)}</td>
+                        <td class="score">${row.score.toLocaleString()}</td>
+                        <td style="font-size:0.8em; color:#555; text-align:right;">${date}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+            } catch (err) {
+                console.error('랭킹 로드 실패:', err);
+                document.querySelector('#score-table tbody').innerHTML = 
+                    '<tr><td colspan="4" style="text-align:center; color:red;">랭킹을 불러오는데 실패했습니다.</td></tr>';
+            }
+        }
+
+        // XSS 방지용 함수
+        function escapeHtml(text) {
+            if (!text) return '익명';
+            return text
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // 페이지 로드 시 실행
+        loadScores();
+    </script>
+</body>
+</html>
